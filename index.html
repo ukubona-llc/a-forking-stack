@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Forking Stack — Ukubona LLC</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0f0e0c;
+    --parchment: #f5f0e8;
+    --warm-mid: #e8e0d0;
+    --accent-gold: #b8860b;
+    --accent-rust: #8b3a1a;
+    --accent-slate: #3d5a6b;
+    --accent-sage: #4a6741;
+    --capital-red: #7a1f1f;
+    --viability-green: #2a5a3a;
+    --muted: #6b6355;
+    --rule: rgba(15,14,12,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--parchment);
+    color: var(--ink);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.6;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 4rem 6vw 3rem;
+    border-bottom: 1px solid var(--rule);
+    position: relative;
+  }
+
+  .eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+  }
+
+  h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(2.8rem, 6vw, 5rem);
+    font-weight: 300;
+    line-height: 1.05;
+    max-width: 18ch;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--accent-gold);
+  }
+
+  .header-sub {
+    margin-top: 1.5rem;
+    font-size: 0.9rem;
+    color: var(--muted);
+    max-width: 60ch;
+  }
+
+  .logo-mark {
+    position: absolute;
+    top: 3.5rem;
+    right: 6vw;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  /* ── INVARIANT THESIS ── */
+  .thesis {
+    padding: 3rem 6vw;
+    border-bottom: 1px solid var(--rule);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4rem;
+    align-items: start;
+  }
+
+  @media (max-width: 700px) { .thesis { grid-template-columns: 1fr; gap: 2rem; } }
+
+  .thesis-statement {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(1.2rem, 2.2vw, 1.6rem);
+    font-weight: 300;
+    line-height: 1.5;
+    font-style: italic;
+    color: var(--ink);
+  }
+
+  .thesis-statement strong {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--accent-rust);
+  }
+
+  .thesis-note {
+    font-size: 0.85rem;
+    color: var(--muted);
+    border-left: 2px solid var(--rule);
+    padding-left: 1.5rem;
+    line-height: 1.8;
+  }
+
+  /* ── STACK TABLE ── */
+  .stack-section {
+    padding: 3rem 6vw;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .section-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 2rem;
+  }
+
+  .stack-grid {
+    display: grid;
+    grid-template-columns: auto 1fr 1fr 1fr 1fr 1fr;
+    gap: 0;
+    border: 1px solid var(--rule);
+  }
+
+  .stack-header {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
+    background: var(--warm-mid);
+  }
+
+  .stack-cell {
+    padding: 1rem 1rem;
+    border-bottom: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    vertical-align: top;
+  }
+
+  .stack-cell:last-child { border-right: none; }
+
+  .stack-row:last-child .stack-cell { border-bottom: none; }
+
+  .stack-layer {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    transform: rotate(180deg);
+    padding: 1rem 0.5rem;
+    border-bottom: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
+    background: var(--warm-mid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tag-capital { color: var(--capital-red); font-weight: 500; }
+  .tag-viability { color: var(--viability-green); font-weight: 500; }
+  .tag-tmves { color: var(--accent-slate); font-weight: 500; font-family: 'DM Mono', monospace; }
+  .tag-tech { font-family: 'DM Mono', monospace; font-size: 0.75rem; }
+
+  /* ── FORK VISUALIZATION ── */
+  .fork-section {
+    padding: 3rem 6vw;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .fork-columns {
+    display: grid;
+    grid-template-columns: 1fr 40px 1fr;
+    gap: 0;
+    margin-top: 2rem;
+  }
+
+  .fork-col {
+    padding: 2rem;
+    position: relative;
+  }
+
+  .fork-col-A {
+    background: rgba(122,31,31,0.04);
+    border: 1px solid rgba(122,31,31,0.15);
+  }
+
+  .fork-col-B {
+    background: rgba(42,90,58,0.04);
+    border: 1px solid rgba(42,90,58,0.15);
+  }
+
+  .fork-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.5rem;
+    color: var(--accent-gold);
+    font-style: italic;
+  }
+
+  .fork-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .fork-title.capital { color: var(--capital-red); }
+  .fork-title.viability { color: var(--viability-green); }
+
+  .fork-items { list-style: none; }
+
+  .fork-items li {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: 0.83rem;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.75rem;
+    align-items: start;
+  }
+
+  .fork-items li:last-child { border-bottom: none; }
+
+  .fork-key {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    padding-top: 0.15rem;
+    white-space: nowrap;
+  }
+
+  /* ── CODE BLOCKS ── */
+  .code-section {
+    padding: 3rem 6vw;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .code-comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    margin-top: 1.5rem;
+  }
+
+  @media (max-width: 700px) { .code-comparison { grid-template-columns: 1fr; } }
+
+  .code-block {
+    background: var(--ink);
+    color: #d4c9b5;
+    border-radius: 2px;
+    padding: 1.5rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    line-height: 1.8;
+    position: relative;
+  }
+
+  .code-block .code-label {
+    position: absolute;
+    top: -0.75rem;
+    left: 1rem;
+    background: var(--parchment);
+    padding: 0 0.5rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .code-block.capital .code-label { color: var(--capital-red); }
+  .code-block.viability .code-label { color: var(--viability-green); }
+
+  .c-comment { color: #6b8c6b; }
+  .c-keyword { color: #c9956b; }
+  .c-string { color: #8cb8c9; }
+  .c-op { color: #c9b58c; }
+
+  /* ── INVARIANT STATEMENT ── */
+  .invariant-section {
+    padding: 4rem 6vw;
+    border-bottom: 1px solid var(--rule);
+    text-align: center;
+  }
+
+  .invariant-formula {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(1.1rem, 2.5vw, 1.8rem);
+    font-weight: 300;
+    font-style: italic;
+    line-height: 1.6;
+    max-width: 60ch;
+    margin: 0 auto 1.5rem;
+    color: var(--ink);
+  }
+
+  .invariant-formula strong {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--accent-gold);
+    display: inline-block;
+    padding: 0 0.1em;
+  }
+
+  .invariant-sub {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  /* ── IMPLICATIONS ── */
+  .implications {
+    padding: 3rem 6vw;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .impl-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 2px;
+    margin-top: 2rem;
+    border: 1px solid var(--rule);
+  }
+
+  .impl-card {
+    padding: 1.75rem;
+    background: var(--parchment);
+    border-right: 1px solid var(--rule);
+    position: relative;
+    transition: background 0.2s;
+  }
+
+  .impl-card:hover { background: var(--warm-mid); }
+
+  .impl-num {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 3rem;
+    font-weight: 300;
+    color: var(--rule);
+    position: absolute;
+    top: 0.5rem;
+    right: 1rem;
+    line-height: 1;
+  }
+
+  .impl-head {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.75rem;
+  }
+
+  .impl-body {
+    font-size: 0.85rem;
+    line-height: 1.7;
+    color: var(--ink);
+  }
+
+  .impl-body em { font-style: italic; color: var(--muted); }
+
+  /* ── FOOTER ── */
+  footer {
+    padding: 2rem 6vw;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .footer-mark {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.8rem;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .footer-code {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+  }
+
+  /* ── ANIMATIONS ── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-up {
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards;
+  }
+
+  .fade-up:nth-child(1) { animation-delay: 0.1s; }
+  .fade-up:nth-child(2) { animation-delay: 0.25s; }
+  .fade-up:nth-child(3) { animation-delay: 0.4s; }
+  .fade-up:nth-child(4) { animation-delay: 0.55s; }
+  .fade-up:nth-child(5) { animation-delay: 0.7s; }
+
+  /* interactive toggle */
+  .toggle-row {
+    display: flex;
+    gap: 1px;
+    margin-bottom: 2rem;
+  }
+
+  .toggle-btn {
+    padding: 0.5rem 1.25rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border: 1px solid var(--rule);
+    background: transparent;
+    cursor: pointer;
+    color: var(--muted);
+    transition: all 0.15s;
+  }
+
+  .toggle-btn.active-capital { background: var(--capital-red); color: var(--parchment); border-color: var(--capital-red); }
+  .toggle-btn.active-viability { background: var(--viability-green); color: var(--parchment); border-color: var(--viability-green); }
+  .toggle-btn:hover { color: var(--ink); }
+
+  .rls-display {
+    border: 1px solid var(--rule);
+    padding: 1.5rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    line-height: 2;
+    min-height: 120px;
+    transition: all 0.3s;
+    position: relative;
+  }
+
+  .rls-display .highlight { color: var(--accent-gold); }
+  .rls-display .highlight-red { color: var(--capital-red); }
+  .rls-display .highlight-green { color: var(--viability-green); }
+
+  .rls-tag {
+    position: absolute;
+    top: -0.7rem;
+    left: 1rem;
+    background: var(--parchment);
+    padding: 0 0.5rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">Ukubona LLC · Theoretical Infrastructure</div>
+  <h1>The <em>Forking</em> Stack</h1>
+  <p class="header-sub">On Row Level Security as ontological gatekeeping — and the choice between capital-aligned and viability-aligned filtering.</p>
+  <div class="logo-mark">ukb-0-X00<br>tmves-fork-v01</div>
+</header>
+
+<!-- THESIS -->
+<section class="thesis">
+  <div class="thesis-statement fade-up">
+    The real invariant is not that <strong>RLS emerges</strong> — it is that a system enforces row-level visibility <strong>consistent with its objective function</strong>. Capitalism hard-codes one scalar. The fork is in what you choose to make queryable.
+  </div>
+  <div class="thesis-note fade-up">
+    All finite systems must compress reality. That is just information theory. But what gets dropped is not predetermined — it is chosen by the loss function. The serpent's temptation was not knowledge per se: it was the collapse of a multi-dimensional world into a single scalar, and then the relentless optimization of that scalar.
+  </div>
+</section>
+
+<!-- STACK MAPPING -->
+<section class="stack-section">
+  <div class="section-label">Full-Stack Ontology · Five Layers</div>
+
+  <div class="stack-grid">
+    <!-- Headers -->
+    <div class="stack-header" style="border-right:1px solid var(--rule)"></div>
+    <div class="stack-header">Technology</div>
+    <div class="stack-header">TMVES</div>
+    <div class="stack-header">Role</div>
+    <div class="stack-header tag-capital">Capital Analogue</div>
+    <div class="stack-header tag-viability">Viability Analogue</div>
+
+    <!-- Row 1: RLS -->
+    <div class="stack-layer" style="grid-row: span 1">RLS</div>
+    <div class="stack-cell"><span class="tag-tech">Row Level Security</span><br><span style="font-size:0.75rem;color:var(--muted)">per-row access policy</span></div>
+    <div class="stack-cell"><span class="tag-tmves">Scalar</span><br>Ontology</div>
+    <div class="stack-cell">Defines what counts as<br><em style="color:var(--muted)">queryable existence</em></div>
+    <div class="stack-cell tag-capital"><strong>Capital</strong> — enforces property, visibility, scalar accumulation. Non-productive rows filtered by default.</div>
+    <div class="stack-cell tag-viability"><strong>Viability</strong> — enforces ecological thresholds + wellbeing baselines. Harm is a constraint, not an externality.</div>
+
+    <!-- Row 2: JWT -->
+    <div class="stack-layer">JWT</div>
+    <div class="stack-cell"><span class="tag-tech">JSON Web Token</span><br><span style="font-size:0.75rem;color:var(--muted)">auth + claims</span></div>
+    <div class="stack-cell"><span class="tag-tmves">Eigenmode</span><br>Input</div>
+    <div class="stack-cell">Identity projection<br><em style="color:var(--muted)">into the system</em></div>
+    <div class="stack-cell tag-capital"><strong>Labor</strong> — role within tenant. Only eigenmodes aligned with accumulation are authenticated.</div>
+    <div class="stack-cell tag-viability"><strong>Relational agent</strong> — entanglement graph. Identity encodes footprint, contribution vectors, dependency position.</div>
+
+    <!-- Row 3: PostgreSQL -->
+    <div class="stack-layer">PG</div>
+    <div class="stack-cell"><span class="tag-tech">PostgreSQL</span><br><span style="font-size:0.75rem;color:var(--muted)">+ vector extensions</span></div>
+    <div class="stack-cell"><span class="tag-tmves">Vector</span><br>Throughput</div>
+    <div class="stack-cell">State space<br><em style="color:var(--muted)">+ similarity</em></div>
+    <div class="stack-cell tag-capital"><strong>Commodity</strong> — vectorized, queryable assets. No columns for harm. Externalities literally have no schema.</div>
+    <div class="stack-cell tag-viability"><strong>State + externalities</strong> — second-order effects, lagged consequences, relational dependencies stored explicitly.</div>
+
+    <!-- Row 4: FastAPI -->
+    <div class="stack-layer">API</div>
+    <div class="stack-cell"><span class="tag-tech">FastAPI</span><br><span style="font-size:0.75rem;color:var(--muted)">transformation layer</span></div>
+    <div class="stack-cell"><span class="tag-tmves">Matrix</span><br>Output</div>
+    <div class="stack-cell">Transformation<br><em style="color:var(--muted)">algebra</em></div>
+    <div class="stack-cell tag-capital"><strong>Service</strong> — input → output. Operates within RLS-defined ontology. Cannot render excluded rows.</div>
+    <div class="stack-cell tag-viability"><strong>Constraint solver</strong> — input → simulation → admissible outputs. Counterfactual before commit.</div>
+
+    <!-- Row 5: React -->
+    <div class="stack-layer">UI</div>
+    <div class="stack-cell"><span class="tag-tech">Vite / React</span><br><span style="font-size:0.75rem;color:var(--muted)">reactive frontend</span></div>
+    <div class="stack-cell"><span class="tag-tmves">Tensor</span><br>Epistemology</div>
+    <div class="stack-cell">Perceptual<br><em style="color:var(--muted)">rendering</em></div>
+    <div class="stack-cell tag-capital"><strong>Information/Price</strong> — presents filtered view as complete reality. Commodity fetishism at render time.</div>
+    <div class="stack-cell tag-viability"><strong>Epistemic honesty</strong> — confidence intervals, downstream effects, who/what is excluded. Harder to lie through.</div>
+  </div>
+</section>
+
+<!-- INTERACTIVE RLS -->
+<section class="fork-section">
+  <div class="section-label">RLS Policy · Interactive Comparison</div>
+  <p style="font-size:0.85rem;color:var(--muted);margin-bottom:1.5rem;max-width:60ch">The same mechanism. Different objective functions. Toggle to see how the same enforcement architecture produces radically different ontologies.</p>
+
+  <div class="toggle-row">
+    <button class="toggle-btn active-capital" id="btn-capital" onclick="showPolicy('capital')">Capital-Aligned</button>
+    <button class="toggle-btn" id="btn-viability" onclick="showPolicy('viability')">Viability-Aligned</button>
+  </div>
+
+  <div class="rls-display" id="rls-display">
+    <div class="rls-tag" id="rls-tag" style="color:var(--capital-red)">OPTION A · CAPITAL-ALIGNED RLS</div>
+    <div id="rls-content">
+<span class="c-comment">-- What counts as a valid row?</span>
+CREATE POLICY tenant_isolation ON all_activity
+  USING (
+    <span class="highlight-red">tenant_id = current_setting('app.tenant')</span>
+    AND <span class="highlight-red">monetization_potential > 0</span>
+  );
+
+<span class="c-comment">-- Result: ecological costs, care labor, unmonetized</span>
+<span class="c-comment">-- social bonds → filtered before query returns.</span>
+<span class="c-comment">-- The application layer cannot render what the</span>
+<span class="c-comment">-- database silently drops.</span>
+    </div>
+  </div>
+</section>
+
+<!-- THE FORK -->
+<section class="fork-section">
+  <div class="section-label">The Fork · Two Configurations</div>
+
+  <div class="fork-columns">
+    <div class="fork-col fork-col-A">
+      <div class="fork-title capital">Option A — Capital-Aligned</div>
+      <ul class="fork-items">
+        <li><span class="fork-key">RLS→</span> Filters for profitability. Non-productive rows invisible by design.</li>
+        <li><span class="fork-key">JWT→</span> Identity = role within tenant. Precarious eigenmodes, authenticated only if productive.</li>
+        <li><span class="fork-key">PG→</span> No schema for harm. Externalities cannot be stored, queried, or optimized against.</li>
+        <li><span class="fork-key">API→</span> Maximizes throughput. Constraint is a bug, not a feature.</li>
+        <li><span class="fork-key">UI→</span> Price as the only tensor. One-dimensional epistemology presented as complete reality.</li>
+        <li><span class="fork-key">Loss→</span> Minimize friction to maximize velocity. f″(t) &gt; 0 above all else.</li>
+      </ul>
+    </div>
+
+    <div class="fork-divider">or</div>
+
+    <div class="fork-col fork-col-B">
+      <div class="fork-title viability">Option B — Viability-Aligned</div>
+      <ul class="fork-items">
+        <li><span class="fork-key">RLS→</span> Filters for survivability. Ecological thresholds + wellbeing baselines as hard constraints.</li>
+        <li><span class="fork-key">JWT→</span> Identity = entanglement graph. Cryptographic sovereignty. System adjusts to natural frequencies.</li>
+        <li><span class="fork-key">PG→</span> Explicit schema for second-order effects, lagged consequences, relational dependencies.</li>
+        <li><span class="fork-key">API→</span> Constraint solver. Runs counterfactual before commit. Admissible outputs only.</li>
+        <li><span class="fork-key">UI→</span> Multi-dimensional tensor. Shows trade-offs, excluded parties, confidence intervals.</li>
+        <li><span class="fork-key">Loss→</span> Optimize for resilience + carrying capacity. Buffer for the unquantifiable.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- CODE COMPARISON -->
+<section class="code-section">
+  <div class="section-label">Implementation Delta · Same Stack, Different Policy</div>
+  <div class="code-comparison">
+    <div style="position:relative">
+      <div class="code-block capital">
+        <div class="code-label capital" style="color:var(--capital-red)">Capital RLS</div>
+        <span class="c-comment">-- Identity</span>
+        <br>USING (tenant_id = <span class="c-string">current_user</span>)
+        <br>
+        <br><span class="c-comment">-- Storage</span>
+        <br>CREATE TABLE events (
+        <br>&nbsp; id, user_id, action, value
+        <br>&nbsp; <span class="c-comment">-- no columns for harm</span>
+        <br>);
+        <br>
+        <br><span class="c-comment">-- API</span>
+        <br>@app.post(<span class="c-string">"/action"</span>)
+        <br><span class="c-keyword">async def</span> execute(req):
+        <br>&nbsp; <span class="c-keyword">return</span> transform(req)
+        <br>
+        <br><span class="c-comment">-- UI renders price</span>
+        <br>value: <span class="c-op">{price}</span>
+      </div>
+    </div>
+    <div style="position:relative">
+      <div class="code-block viability">
+        <div class="code-label viability" style="color:var(--viability-green)">Viability RLS</div>
+        <span class="c-comment">-- Identity as entanglement</span>
+        <br>USING (ecological_impact <span class="c-op">&lt;=</span> threshold
+        <br>&nbsp; AND wellbeing <span class="c-op">&gt;=</span> baseline)
+        <br>
+        <br><span class="c-comment">-- Storage includes harm</span>
+        <br>CREATE TABLE events (
+        <br>&nbsp; id, agent_id, action,
+        <br>&nbsp; <span class="c-op">second_order_effects</span> jsonb,
+        <br>&nbsp; <span class="c-op">lagged_consequence_at</span> ts
+        <br>);
+        <br>
+        <br><span class="c-comment">-- API as constraint solver</span>
+        <br>@app.post(<span class="c-string">"/action"</span>)
+        <br><span class="c-keyword">async def</span> execute(req):
+        <br>&nbsp; sim = simulate(req)
+        <br>&nbsp; <span class="c-keyword">if</span> sim.admissible: <span class="c-keyword">return</span> sim
+        <br>
+        <br><span class="c-comment">-- UI renders trade-offs</span>
+        <br>value: <span class="c-op">{tensor}</span>  <span class="c-comment">// multi-dim</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- INVARIANT -->
+<section class="invariant-section">
+  <div class="invariant-formula">
+    A system will enforce row-level visibility <strong>consistent with its objective function</strong>.<br>
+    The question is never <em>whether</em> to compress — only <em>what</em> gets dropped, and <em>whose loss function</em> decides.
+  </div>
+  <div class="invariant-sub">The Invariant · ukb-0-X00 · Ukubona LLC</div>
+</section>
+
+<!-- IMPLICATIONS -->
+<section class="implications">
+  <div class="section-label">Implications · For the Build</div>
+  <div class="impl-grid">
+    <div class="impl-card fade-up">
+      <div class="impl-num">01</div>
+      <div class="impl-head">Why patches fail</div>
+      <div class="impl-body">Safety nets and UI tweaks operate within the RLS-defined ontology. <em>If the database drops the row before the query returns, the application layer cannot render what doesn't exist.</em> Radical change means rewriting the policy, not patching the frontend.</div>
+    </div>
+    <div class="impl-card fade-up">
+      <div class="impl-num">02</div>
+      <div class="impl-head">Acceleration ≠ villain</div>
+      <div class="impl-body">Nature runs second-derivative systems constantly. A forest accelerates growth — under hard ecological constraints internalized, not externalized. <em>The issue is unconstrained scalar optimization, not acceleration per se.</em></div>
+    </div>
+    <div class="impl-card fade-up">
+      <div class="impl-num">03</div>
+      <div class="impl-head">The schema is the argument</div>
+      <div class="impl-body">Most systems have no columns for harm. <em>Harm cannot be stored, queried, or optimized against if it has no schema.</em> Viability-alignment begins with DDL — adding <code>second_order_effects</code> and <code>lagged_consequence_at</code> to the table definition.</div>
+    </div>
+    <div class="impl-card fade-up">
+      <div class="impl-num">04</div>
+      <div class="impl-body">A counterfactual API endpoint is a moral claim. Running <em>simulate before commit</em> encodes the principle that admissibility matters — that not all throughput is equivalent. The constraint solver is the ethics layer made executable.</div>
+      <div class="impl-head" style="margin-top:0.75rem">Simulation as ethics</div>
+    </div>
+    <div class="impl-card fade-up">
+      <div class="impl-num">05</div>
+      <div class="impl-head">The NPA application</div>
+      <div class="impl-body">District-level digital twin at scale. <em>PIAP programme areas as the loss function.</em> RLS that enforces planning thresholds — not just tenant isolation. The invariant is already present in the architecture; the question is which objective it serves.</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="footer-mark">Ukubona LLC · "We see so that we may act rightly."</div>
+  <div class="footer-code">ukb-0-X00 · tmves-fork-v01 · 2026</div>
+</footer>
+
+<script>
+  function showPolicy(mode) {
+    const display = document.getElementById('rls-display');
+    const content = document.getElementById('rls-content');
+    const tag = document.getElementById('rls-tag');
+    const btnA = document.getElementById('btn-capital');
+    const btnB = document.getElementById('btn-viability');
+
+    if (mode === 'capital') {
+      btnA.className = 'toggle-btn active-capital';
+      btnB.className = 'toggle-btn';
+      tag.style.color = 'var(--capital-red)';
+      tag.textContent = 'OPTION A · CAPITAL-ALIGNED RLS';
+      content.innerHTML = `
+<span class="c-comment">-- What counts as a valid row?</span>
+CREATE POLICY tenant_isolation ON all_activity
+  USING (
+    <span class="highlight-red">tenant_id = current_setting('app.tenant')</span>
+    AND <span class="highlight-red">monetization_potential > 0</span>
+  );
+
+<span class="c-comment">-- Result: ecological costs, care labor, unmonetized</span>
+<span class="c-comment">-- social bonds → filtered before query returns.</span>
+<span class="c-comment">-- The application layer cannot render what the</span>
+<span class="c-comment">-- database silently drops.</span>`;
+    } else {
+      btnA.className = 'toggle-btn';
+      btnB.className = 'toggle-btn active-viability';
+      tag.style.color = 'var(--viability-green)';
+      tag.textContent = 'OPTION B · VIABILITY-ALIGNED RLS';
+      content.innerHTML = `
+<span class="c-comment">-- What counts as an admissible action?</span>
+CREATE POLICY viability_gate ON all_activity
+  USING (
+    <span class="highlight-green">ecological_impact <= current_setting('system.threshold')::float</span>
+    AND <span class="highlight-green">agent_wellbeing >= current_setting('system.baseline')::float</span>
+  );
+
+<span class="c-comment">-- Result: RLS no longer enforces property.</span>
+<span class="c-comment">-- It enforces system viability.</span>
+<span class="c-comment">-- A completely different ontology,</span>
+<span class="c-comment">-- using the same mechanism.</span>`;
+    }
+  }
+</script>
+
+</body>
+</html>
